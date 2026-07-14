@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concurrent Movie Seat Booking</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: linear-gradient(135deg, #1e1e2f, #2b2b45);
+    color: #f0f0f0;
+    margin: 0;
+    padding: 40px 20px;
+    min-height: 100vh;
+  }
+  .container {
+    max-width: 700px;
+    margin: 0 auto;
+    text-align: center;
+  }
+  h1 { font-size: 26px; margin-bottom: 5px; }
+  .subtitle { color: #aaa; margin-bottom: 30px; font-size: 14px; }
+  .screen {
+    background: #ddd;
+    color: #333;
+    padding: 8px;
+    border-radius: 4px;
+    margin-bottom: 30px;
+    font-weight: bold;
+    letter-spacing: 3px;
+    box-shadow: 0 4px 10px rgba(255,255,255,0.2);
+  }
+  .seat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 15px;
+    margin-bottom: 25px;
+  }
+  .seat {
+    padding: 20px 0;
+    border-radius: 8px;
+    background: #3ddc84;
+    color: #1e1e2f;
+    font-weight: bold;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.2s;
+    user-select: none;
+  }
+  .seat:hover { transform: scale(1.05); }
+  .seat.booked {
+    background: #e74c3c;
+    color: white;
+    cursor: not-allowed;
+  }
+  .seat.pending {
+    background: #f1c40f;
+    color: #1e1e2f;
+  }
+  input, button {
+    padding: 10px 14px;
+    border-radius: 6px;
+    border: none;
+    font-size: 14px;
+  }
+  #userName {
+    width: 220px;
+    margin-bottom: 20px;
+  }
+  #resetBtn {
+    background: #555;
+    color: white;
+    cursor: pointer;
+    margin-top: 10px;
+  }
+  #resetBtn:hover { background: #777; }
+  #status {
+    margin-top: 20px;
+    min-height: 24px;
+    font-size: 15px;
+  }
+  .success { color: #3ddc84; }
+  .error { color: #e74c3c; }
+  footer { margin-top: 40px; font-size: 12px; color: #777; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🎬 Concurrent Movie Seat Booking</h1>
+  <p class="subtitle">Thread-safe seat booking — try opening this page in two tabs and booking the same seat at the same time!</p>
+  <div class="screen">SCREEN THIS WAY</div>
+
+  <input type="text" id="userName" placeholder="Enter your name" value="Guest">
+
+  <div class="seat-grid" id="seatGrid"></div>
+
+  <div id="status"></div>
+  <button id="resetBtn" onclick="resetSeats()">Reset All Seats</button>
+
+  <footer>Built with Java Spring Boot • synchronized locking prevents double-booking</footer>
+</div>
+
+<script>
+async function loadSeats() {
+  const res = await fetch('/api/seats');
+  const seats = await res.json();
+  const grid = document.getElementById('seatGrid');
+  grid.innerHTML = '';
+  seats.forEach(seat => {
+    const div = document.createElement('div');
+    div.className = 'seat' + (seat.booked ? ' booked' : '');
+    div.textContent = seat.booked ? ('#' + seat.id + '\n' + seat.bookedBy) : ('#' + seat.id);
+    div.style.whiteSpace = 'pre';
+    if (!seat.booked) {
+      div.onclick = () => bookSeat(seat.id);
+    }
+    grid.appendChild(div);
+  });
+}
+
+async function bookSeat(seatId) {
+  const userName = document.getElementById('userName').value || 'Guest';
+  const statusEl = document.getElementById('status');
+  statusEl.textContent = 'Booking seat ' + seatId + '...';
+  statusEl.className = '';
+
+  try {
+    const res = await fetch('/api/seats/' + seatId + '/book', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userName })
+    });
+    const data = await res.json();
+    statusEl.textContent = data.message;
+    statusEl.className = data.success ? 'success' : 'error';
+  } catch (e) {
+    statusEl.textContent = 'Error booking seat. Please try again.';
+    statusEl.className = 'error';
+  }
+  loadSeats();
+}
+
+async function resetSeats() {
+  await fetch('/api/seats/reset', { method: 'POST' });
+  document.getElementById('status').textContent = 'All seats have been reset.';
+  document.getElementById('status').className = 'success';
+  loadSeats();
+}
+
+loadSeats();
+setInterval(loadSeats, 3000); // keep view in sync across multiple tabs
+</script>
+</body>
+</html>
